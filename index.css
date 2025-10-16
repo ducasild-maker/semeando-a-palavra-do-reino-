@@ -166,6 +166,11 @@ body {
   background: var(--gold-dark);
 }
 
+.auth-form button:disabled {
+    background-color: #aaa;
+    cursor: not-allowed;
+}
+
 .auth-switch {
   margin-top: 1rem;
   text-align: center;
@@ -179,6 +184,17 @@ body {
   font-family: var(--font-body);
   font-size: 0.9rem;
   text-decoration: underline;
+}
+
+.auth-error {
+    background-color: rgba(216, 0, 12, 0.2);
+    color: var(--white);
+    border: 1px solid rgba(216, 0, 12, 0.5);
+    padding: 0.8rem;
+    border-radius: 8px;
+    margin-top: 1rem;
+    text-align: center;
+    font-size: 0.9rem;
 }
 
 /* --- Main App --- */
@@ -287,6 +303,15 @@ body {
   background-color: #003b9b;
   transform: translateY(-2px);
 }
+
+.btn-secondary {
+    background-color: #8a2be2; /* Um roxo espiritual */
+}
+
+.btn-secondary:hover {
+    background-color: #7b1fa2;
+}
+
 
 /* --- Home Page --- */
 .home-page .logo-container {

@@ -1,6 +1,9 @@
-import React, { useState, useCallback, FC } from 'react';
+import React, { useState, useCallback, FC, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GoogleGenAI, Modality, GenerateContentResponse, Type } from "@google/genai";
+import { GoogleGenAI, Modality, GenerateContentResponse } from "@google/genai";
+import { createClient, Session, User } from '@supabase/supabase-js';
+
+// --- API & CLIENT INITIALIZATION ---
 
 const API_KEY = process.env.API_KEY;
 if (!API_KEY) {
@@ -8,15 +11,26 @@ if (!API_KEY) {
 }
 const ai = new GoogleGenAI({ apiKey: API_KEY });
 
+// IMPORTANT: Add your Supabase Project URL and Anon Key to your environment variables
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  throw new Error("Supabase URL and Anon Key must be provided in environment variables.");
+}
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+
 // --- HELPER & UI COMPONENTS ---
 
-const Loader: FC<{ inline?: boolean }> = ({ inline = false }) => (
-  inline ? (
+const Loader: FC<{ inline?: boolean; fullPage?: boolean }> = ({ inline = false, fullPage = false }) => {
+  if (fullPage) {
+    return <div className="full-page-loader"><div className="spinner"></div></div>;
+  }
+  return (
     <div className="loader-inline"><div className="spinner"></div></div>
-  ) : (
-    <div className="full-page-loader"><div className="spinner"></div></div>
-  )
-);
+  );
+};
 
 const Logo = () => (
     <svg width="80" height="80" viewBox="0 0 100 100" className="logo" aria-label="Semeadores Logo">
@@ -71,10 +85,21 @@ const callGemini = async (model: string, prompt: string, isImage: boolean = fals
 // --- AUTHENTICATION PAGES ---
 
 const LoginPage: FC<{ navigateTo: (page: string) => void }> = ({ navigateTo }) => {
-  const handleLogin = (e: React.FormEvent) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate a successful login
-    navigateTo('app');
+    setIsLoading(true);
+    setError(null);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setError(error.message);
+    }
+    // onAuthStateChange will handle navigation to 'app' on success
+    setIsLoading(false);
   };
 
   return (
@@ -86,13 +111,14 @@ const LoginPage: FC<{ navigateTo: (page: string) => void }> = ({ navigateTo }) =
       </header>
       <form className="auth-form" onSubmit={handleLogin}>
         <h2>Login</h2>
+        {error && <div className="auth-error">{error}</div>}
         <div className="input-group">
-          <input type="email" placeholder="E-mail" required aria-label="E-mail"/>
+          <input type="email" placeholder="E-mail" required value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail"/>
         </div>
         <div className="input-group">
-          <input type="password" placeholder="Senha" required aria-label="Senha"/>
+          <input type="password" placeholder="Senha" required value={password} onChange={e => setPassword(e.target.value)} aria-label="Senha"/>
         </div>
-        <button type="submit">Entrar</button>
+        <button type="submit" disabled={isLoading}>{isLoading ? "Entrando..." : "Entrar"}</button>
       </form>
       <div className="auth-switch">
         Não tem uma conta? <button onClick={() => navigateTo('signup')}>Cadastre-se</button>
@@ -102,10 +128,31 @@ const LoginPage: FC<{ navigateTo: (page: string) => void }> = ({ navigateTo }) =
 };
 
 const SignUpPage: FC<{ navigateTo: (page: string) => void }> = ({ navigateTo }) => {
-  const handleSignUp = (e: React.FormEvent) => {
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate a successful registration
-    navigateTo('app');
+    if (password !== confirmPassword) {
+      setError("As senhas não coincidem.");
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    });
+    if (error) {
+      setError(error.message);
+    }
+    // onAuthStateChange will handle navigation to 'app' on success
+    setIsLoading(false);
   };
 
   return (
@@ -116,19 +163,20 @@ const SignUpPage: FC<{ navigateTo: (page: string) => void }> = ({ navigateTo }) 
         <p>Junte-se à comunidade Semeadores</p>
       </header>
       <form className="auth-form" onSubmit={handleSignUp}>
+        {error && <div className="auth-error">{error}</div>}
         <div className="input-group">
-            <input type="text" placeholder="Nome Completo" required aria-label="Nome Completo"/>
+            <input type="text" placeholder="Nome Completo" required value={fullName} onChange={e => setFullName(e.target.value)} aria-label="Nome Completo"/>
         </div>
         <div className="input-group">
-            <input type="email" placeholder="E-mail" required aria-label="E-mail"/>
+            <input type="email" placeholder="E-mail" required value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail"/>
         </div>
         <div className="input-group">
-            <input type="password" placeholder="Senha" required aria-label="Senha"/>
+            <input type="password" placeholder="Senha" required value={password} onChange={e => setPassword(e.target.value)} aria-label="Senha"/>
         </div>
         <div className="input-group">
-            <input type="password" placeholder="Confirmar Senha" required aria-label="Confirmar Senha"/>
+            <input type="password" placeholder="Confirmar Senha" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} aria-label="Confirmar Senha"/>
         </div>
-        <button type="submit">Cadastrar</button>
+        <button type="submit" disabled={isLoading}>{isLoading ? "Cadastrando..." : "Cadastrar"}</button>
       </form>
       <div className="auth-switch">
         Já tem uma conta? <button onClick={() => navigateTo('login')}>Fazer Login</button>
@@ -214,7 +262,6 @@ const StudiesPage = () => {
         const prompt = `Escreva um estudo bíblico completo em português sobre o tema "${theme}". O estudo deve ter a seguinte estrutura, claramente separada: Título, Texto bíblico base, Introdução, Desenvolvimento, e Aplicação prática.`;
         const result = await callGemini('gemini-2.5-pro', prompt);
         
-        // Basic parsing to structure the content
         const lines = result.split('\n');
         const structuredStudy = {
             title: lines.find(l => l.startsWith('Título:'))?.replace('Título:', '').trim() || theme,
@@ -295,31 +342,39 @@ const ImagesPage = () => {
     );
 };
 
-const AboutPage = () => (
-    <div className="about-page">
-        <header className="page-header">
-            <span className="material-symbols-outlined">info</span>
-            Quem Somos
-        </header>
-        <div className="card">
-            <Logo />
-            <h2>Semeadores</h2>
-            <p>
-                Somos o aplicativo Semeadores — Semeando a Palavra do Reino. Nosso propósito é espalhar a Palavra de Deus, fortalecer a fé e inspirar vidas através de mensagens e conteúdos edificantes criados por Alessandro Cabral.
-            </p>
-            <div className="social-links" role="navigation" aria-label="Redes Sociais">
-                <a href="#" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><img src="https://img.icons8.com/fluent/48/000000/instagram-new.png" alt=""/></a>
-                <a href="#" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><img src="https://img.icons8.com/fluent/48/000000/facebook-new.png" alt=""/></a>
-                <a href="#" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><img src="https://img.icons8.com/color/48/000000/youtube-play.png" alt=""/></a>
+const AboutPage: FC<{user: User | null}> = ({ user }) => {
+    const handleSignOut = async () => {
+        await supabase.auth.signOut();
+    };
+
+    return (
+        <div className="about-page">
+            <header className="page-header">
+                <span className="material-symbols-outlined">info</span>
+                Quem Somos
+            </header>
+            <div className="card">
+                <Logo />
+                <h2>Semeadores</h2>
+                {user && <p>Bem-vindo, {user.user_metadata.full_name || user.email}</p>}
+                <p>
+                    Somos o aplicativo Semeadores — Semeando a Palavra do Reino. Nosso propósito é espalhar a Palavra de Deus, fortalecer a fé e inspirar vidas através de mensagens e conteúdos edificantes criados por Alessandro Cabral.
+                </p>
+                <div className="social-links" role="navigation" aria-label="Redes Sociais">
+                    <a href="#" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><img src="https://img.icons8.com/fluent/48/000000/instagram-new.png" alt=""/></a>
+                    <a href="#" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><img src="https://img.icons8.com/fluent/48/000000/facebook-new.png" alt=""/></a>
+                    <a href="#" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><img src="https://img.icons8.com/color/48/000000/youtube-play.png" alt=""/></a>
+                </div>
+                <button className="btn btn-secondary" onClick={handleSignOut}>Sair</button>
             </div>
+            <p className="footer-credit">© 2024 Alessandro Cabral</p>
         </div>
-        <p className="footer-credit">© 2024 Alessandro Cabral</p>
-    </div>
-);
+    );
+}
 
 // --- MAIN APPLICATION STRUCTURE ---
 
-const MainApp = () => {
+const MainApp: FC<{user: User}> = ({ user }) => {
     const [activeTab, setActiveTab] = useState('home');
     
     const renderContent = () => {
@@ -328,7 +383,7 @@ const MainApp = () => {
             case 'reflections': return <ReflectionsPage />;
             case 'studies': return <StudiesPage />;
             case 'images': return <ImagesPage />;
-            case 'about': return <AboutPage />;
+            case 'about': return <AboutPage user={user}/>;
             default: return <HomePage />;
         }
     };
@@ -364,33 +419,45 @@ const MainApp = () => {
 };
 
 const App = () => {
-  const [page, setPage] = useState('login'); // 'login', 'signup', 'app'
-  const [isLoading, setIsLoading] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [page, setPage] = useState('loading'); // 'loading', 'login', 'signup', 'app'
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setPage(session ? 'app' : 'login');
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      if (!session) {
+        setPage('login');
+      } else {
+        setPage('app');
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
   
   const navigateTo = (targetPage: string) => {
-    setIsLoading(true);
-    setTimeout(() => {
-        setPage(targetPage);
-        setIsLoading(false);
-    }, 300);
+    setPage(targetPage);
   };
   
   const renderPage = () => {
     switch(page) {
+      case 'loading': return <Loader fullPage />;
       case 'signup': return <SignUpPage navigateTo={navigateTo} />;
-      case 'app': return <MainApp />;
+      case 'app': return session ? <MainApp user={session.user} /> : <Loader fullPage />;
       case 'login':
       default: return <LoginPage navigateTo={navigateTo} />;
     }
   };
 
   return (
-    <>
-      {isLoading && <Loader />}
-      <div className={`app-container ${isLoading ? 'loading' : ''}`}>
-        {renderPage()}
-      </div>
-    </>
+    <div className="app-container">
+      {renderPage()}
+    </div>
   );
 };
 
